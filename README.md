@@ -153,7 +153,7 @@ SysGuard-AI/
 Clone the repository
 
 ```bash
-git clone https://github.com/yourusername/SysGuard-AI.git
+git clone https://github.com/arzu4u/SysGuard-AI.git
 ```
 
 Enter project

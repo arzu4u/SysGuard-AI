@@ -45,7 +45,15 @@ def clear_ram_cache():
 
 
 def kill_process(pid: int):
-    """Kill a process by PID"""
+    """Kill a process by PID, refusing critical/self PIDs."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False, f"Invalid PID: {pid!r}."
+    if pid <= 1:
+        return False, f"Refused: PID {pid} is a critical system process."
+    if pid in (os.getpid(), os.getppid()):
+        return False, f"Refused: cannot terminate SysGuard itself (PID {pid})."
     try:
         proc = psutil.Process(pid)
         name = proc.name()
@@ -84,23 +92,59 @@ def disable_firewall():
     return False, f"Failed to disable firewall: {msg}"
 
 
-def clean_temp_files():
-    """Clean /tmp files older than 1 day"""
+def _tree_is_old(path: str, cutoff: float) -> bool:
+    """True only if the folder and everything inside it is older than cutoff and is a plain file, folder or link."""
+    import stat
+
+    def fail(error):
+        raise error
+
+    for folder, _dirs, names in os.walk(path, onerror=fail):
+        for entry in [folder] + [os.path.join(folder, n) for n in names]:
+            st = os.lstat(entry)
+            if st.st_mtime >= cutoff:
+                return False
+            if not (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode)):
+                return False  # a socket or pipe: a running program may be using it
+    return True
+
+
+def clean_temp_files(tmp_dir: str = "/tmp", max_age_hours: float = 24.0):
+    """Safely clean user-owned temp files older than max_age_hours (never deletes active/hidden/system sockets)."""
+    import stat
+    import time
+
+    cutoff = time.time() - (max_age_hours * 3600.0)
+    my_uid = os.getuid()
     removed = 0
-    errors = 0
+    skipped = 0
     try:
-        for item in os.listdir("/tmp"):
-            item_path = os.path.join("/tmp", item)
+        for item in os.listdir(tmp_dir):
+            # Never touch hidden system dirs (.X11-unix, .ICE-unix, etc.) or systemd private mounts
+            if item.startswith(".") or item.startswith("systemd-private-"):
+                skipped += 1
+                continue
+            item_path = os.path.join(tmp_dir, item)
             try:
-                if os.path.isfile(item_path):
+                st = os.lstat(item_path)
+                # Skip symlinks, sockets, FIFOs, devices, other users' files, or recent items
+                if stat.S_ISLNK(st.st_mode) or st.st_uid != my_uid or st.st_mtime >= cutoff:
+                    skipped += 1
+                    continue
+                if stat.S_ISREG(st.st_mode):
                     os.remove(item_path)
                     removed += 1
-                elif os.path.isdir(item_path):
+                elif stat.S_ISDIR(st.st_mode) and _tree_is_old(item_path, cutoff):
                     shutil.rmtree(item_path)
                     removed += 1
+                else:
+                    skipped += 1
             except Exception:
-                errors += 1
-        return True, f"Cleaned {removed} items from /tmp. {errors} items skipped (in use or protected)."
+                skipped += 1
+        return True, (
+            f"Cleaned {removed} old item(s) (>{int(max_age_hours)}h) from {tmp_dir}. "
+            f"{skipped} recent/protected item(s) kept safe."
+        )
     except Exception as e:
         return False, str(e)
 

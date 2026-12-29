@@ -717,14 +717,28 @@ if active == "Dashboard":
             with col_kill:
                 if st.button(f"⚠️ Kill PID {pid}", key=f"kill_from_dash_{pid}",
                              type="primary"):
-                    ok, msg = kill_process(int(pid))
-                    log_action(f"Kill {name} PID {pid}: {msg}", ok)
-                    st.session_state.selected_proc = None
+                    st.session_state.confirm_action = f"dash_kill_{pid}"
                     st.rerun()
             with col_close:
                 if st.button("✖ Close", key=f"close_proc_{pid}"):
                     st.session_state.selected_proc = None
+                    st.session_state.confirm_action = None
                     st.rerun()
+
+            if st.session_state.confirm_action == f"dash_kill_{pid}":
+                st.warning(f"Kill {name} (PID {pid})? Cannot be undone.")
+                c1, c2 = st.columns(2)
+                with c1:
+                    if st.button("✅ Confirm Kill", key=f"confirm_dash_kill_{pid}"):
+                        ok, msg = kill_process(int(pid))
+                        log_action(f"Kill {name} PID {pid}: {msg}", ok)
+                        st.session_state.selected_proc = None
+                        st.session_state.confirm_action = None
+                        st.rerun()
+                with c2:
+                    if st.button("❌ Cancel", key=f"cancel_dash_kill_{pid}"):
+                        st.session_state.confirm_action = None
+                        st.rerun()
 
     # ── Boot Analysis ─────────────────────────────────────────────────────
     st.markdown("---")
@@ -1011,11 +1025,24 @@ elif active == "Actions":
                     st.session_state.confirm_action = None
                     st.rerun()
 
-        if st.button("🗑️ Clean /tmp", key="btn_tmp",
+        if st.button("🗑️ Clean /tmp (>1 day)", key="btn_tmp",
                      use_container_width=True):
-            ok, msg = clean_temp_files()
-            log_action(f"Clean /tmp: {msg}", ok)
+            st.session_state.confirm_action = "tmp"
             st.rerun()
+
+        if st.session_state.confirm_action == "tmp":
+            st.warning("⚠️ This deletes your files in /tmp that are older than 1 day. Confirm?")
+            c1, c2 = st.columns(2)
+            with c1:
+                if st.button("✅ Confirm", key="confirm_tmp"):
+                    ok, msg = clean_temp_files()
+                    log_action(f"Clean /tmp: {msg}", ok)
+                    st.session_state.confirm_action = None
+                    st.rerun()
+            with c2:
+                if st.button("❌ Cancel", key="cancel_tmp"):
+                    st.session_state.confirm_action = None
+                    st.rerun()
 
         if st.button("📦 Clean APT Cache", key="btn_apt",
                      use_container_width=True):
@@ -1025,9 +1052,22 @@ elif active == "Actions":
 
         if st.button("📋 Clean Journal Logs (>3 days)", key="btn_journal",
                      use_container_width=True):
-            ok, msg = clean_journal_logs()
-            log_action(f"Journal: {msg}", ok)
+            st.session_state.confirm_action = "journal"
             st.rerun()
+
+        if st.session_state.confirm_action == "journal":
+            st.warning("⚠️ This deletes system logs older than 3 days. Confirm?")
+            c1, c2 = st.columns(2)
+            with c1:
+                if st.button("✅ Confirm", key="confirm_journal"):
+                    ok, msg = clean_journal_logs()
+                    log_action(f"Journal: {msg}", ok)
+                    st.session_state.confirm_action = None
+                    st.rerun()
+            with c2:
+                if st.button("❌ Cancel", key="cancel_journal"):
+                    st.session_state.confirm_action = None
+                    st.rerun()
 
         st.markdown("---")
         st.markdown("**🔍 Diagnostics**")

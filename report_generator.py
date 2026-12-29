@@ -134,12 +134,18 @@ def generate_report(snapshot: dict, security: dict, health: dict,
 
 
 def save_report(content: str, filename: str = None) -> str:
-    """Save report to ~/sysguard_ai/reports/. Returns full path."""
+    """Save report safely inside REPORTS_DIR (blocks path traversal). Returns full path."""
     _ensure_dir()
     if not filename:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"sysguard_report_{ts}.md"
-    path = REPORTS_DIR / filename
+        safe_name = f"sysguard_report_{ts}.md"
+    else:
+        safe_name = Path(filename.replace("\\", "/")).name.strip()
+        if not safe_name or safe_name in {".", ".."}:
+            raise ValueError(f"Invalid report filename: {filename!r}")
+    path = (REPORTS_DIR / safe_name).resolve()
+    if not path.is_relative_to(REPORTS_DIR.resolve()):
+        raise ValueError(f"Report path escapes reports directory: {filename!r}")
     path.write_text(content, encoding="utf-8")
     return str(path)
 
