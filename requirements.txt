@@ -3,5 +3,6 @@ pandas>=2.0
 plotly>=5.20
 psutil>=5.9
 requests>=2.31
+# File analysis. Ubuntu also needs: sudo apt install libmagic1
 python-magic>=0.4.27
 yara-python>=4.5
